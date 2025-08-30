@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="fi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Alias Game</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <style type="text/tailwindcss">
+    :root { --primary-color: #137fec; }
+
+    /* Voittajan juhlistus */
+    @keyframes winnerPulse {
+      0%   { transform: scale(1);   filter: drop-shadow(0 0 0 rgba(19,127,236,0.0)); }
+      100% { transform: scale(1.06); filter: drop-shadow(0 10px 25px rgba(19,127,236,0.35)); }
+    }
+    .winner-badge {
+      animation: winnerPulse 1.2s ease-in-out infinite alternate;
+    }
+
+    /* Konfetti */
+    .confetti-wrap { pointer-events:none; position:fixed; inset:0; overflow:hidden; z-index:50; }
+    .confetti {
+      position:absolute; top:-10px; width:8px; height:14px; opacity:0.9;
+      animation: fall linear forwards;
+    }
+    @keyframes fall {
+      to { transform: translateY(110vh) rotate(720deg); opacity:1; }
+    }
+  </style>
+</head>
+<body class="bg-gray-100 dark:bg-gray-900">
+
+<!-- START SCREEN -->
+<div id="start-screen" class="min-h-screen flex items-center justify-center p-6">
+  <div class="w-full max-w-xl bg-white rounded-xl shadow-lg p-8 text-center">
+    <h1 class="text-3xl font-extrabold mb-4">Aloita peli</h1>
+    <p class="text-gray-600 mb-6">Valitse pelimuoto</p>
+
+    <div class="flex flex-col sm:flex-row gap-4 justify-center">
+      <button id="start-classic" class="px-6 py-3 rounded-md bg-[var(--primary-color)] text-white font-bold">Classic</button>
+      <button id="start-type" class="px-6 py-3 rounded-md border border-slate-200 bg-white hover:bg-slate-50 font-bold">Kirjoita vastaukset</button>
+      <button id="start-alias" class="px-6 py-3 rounded-md bg-emerald-600 text-white font-bold hover:bg-emerald-700">Selitä kaverille</button>
+    </div>
+
+    <p class="text-sm text-gray-500 mt-6">Sanat sekoitetaan joka pelikerralla. Voit lopettaa pelin koska tahansa Quit-painikkeella.</p>
+  </div>
+</div>
+
+<!-- GAME -->
+<div id="game-screen" class="hidden min-h-screen flex items-center justify-center p-6">
+  <div class="w-full max-w-2xl bg-white rounded-xl shadow-lg p-8">
+    <header class="flex flex-wrap gap-3 justify-between items-center mb-6">
+      <p id="round-text" class="text-sm font-medium text-slate-600">Sanoja jäljellä: 0</p>
+      <div class="flex items-center gap-4">
+        <p id="timer-text" class="hidden text-sm font-medium text-slate-600">Aikaa jäljellä: 03:00</p>
+        <p id="score-text" class="text-sm font-medium text-slate-600">Score: 0</p>
+        <button id="quit-btn" class="h-9 px-4 rounded-md bg-gray-500 text-white text-sm font-medium hover:bg-gray-600">Quit</button>
+      </div>
+    </header>
+
+    <div class="text-center mb-6">
+      <h1 id="word-title" class="text-4xl sm:text-5xl font-bold mb-4">Word</h1>
+      <div class="space-y-2">
+        <p id="explanation-text" class="text-base text-gray-700">Selitys piilossa — paina "Näytä vastaus" tai "Valmis".</p>
+      </div>
+
+      <div class="w-full bg-gray-200 rounded h-2 mt-6">
+        <div id="progress-fill" class="h-full bg-[var(--primary-color)]" style="width:0%"></div>
+      </div>
+    </div>
+
+    <!-- Classic controls -->
+    <div id="classic-controls" class="flex justify-center gap-4">
+      <button id="show-answer-classic" class="px-6 py-3 rounded-md border bg-white font-semibold">Näytä vastaus</button>
+      <div id="classic-self-eval" class="hidden flex gap-3">
+        <button id="classic-known" class="bg-green-500 text-white px-4 py-2 rounded-md font-bold">Tiesin</button>
+        <button id="classic-unknown" class="bg-red-500 text-white px-4 py-2 rounded-md font-bold">En tiennyt</button>
+      </div>
+    </div>
+
+    <!-- Type controls -->
+    <div id="type-controls" class="hidden flex flex-col items-center gap-4 mt-6">
+      <input id="answer-input" type="text" placeholder="Kirjoita oma selityksesi tähän" class="w-full max-w-md border rounded px-4 py-2" />
+      <div class="flex gap-3">
+        <button id="ready-btn" class="px-5 py-2 rounded-md bg-[var(--primary-color)] text-white font-semibold">Valmis</button>
+        <button id="skip-answer" class="px-5 py-2 rounded-md border">Ohita</button>
+      </div>
+
+      <div id="type-self-eval" class="hidden mt-2 flex gap-3">
+        <button id="type-known" class="px-4 py-2 rounded-md bg-green-500 text-white font-semibold">Tiesin</button>
+        <button id="type-unknown" class="px-4 py-2 rounded-md bg-red-500 text-white font-semibold">En tiennyt</button>
+      </div>
+
+      <p id="typed-answer-display" class="text-sm text-gray-600 mt-2 hidden">Kirjoitit: <span id="typed-answer-text" class="font-medium"></span></p>
+    </div>
+
+    <!-- Alias (Selitä kaverille) controls -->
+    <div id="alias-controls" class="hidden mt-6">
+      <div class="flex justify-center gap-3">
+        <button id="alias-guessed" class="px-5 py-2 rounded-md bg-emerald-600 text-white font-semibold">Sana arvattiin</button>
+        <button id="alias-notguessed" class="px-5 py-2 rounded-md border">Sanaa ei arvattu</button>
+      </div>
+
+      <!-- Kuka arvasi? näkyviin vain kun "Sana arvattiin" -->
+      <div id="guesser-section" class="hidden mt-4 flex flex-col items-center gap-3">
+        <label for="guesser-input" class="text-sm text-slate-700">Kuka arvasi sanan?</label>
+        <input id="guesser-input" type="text" placeholder="Kirjoita nimi (max 6 eri pelaajaa)" class="w-full max-w-sm border rounded px-3 py-2" />
+        <button id="assign-point-btn" class="px-5 py-2 rounded-md bg-[var(--primary-color)] text-white font-semibold">Lisää piste</button>
+        <p id="player-error" class="hidden text-sm text-red-600">Maksimissaan 6 pelaajaa voidaan lisätä.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- SCORE -->
+<div id="score-screen" class="hidden min-h-screen flex items-center justify-center p-6">
+  <div class="w-full max-w-3xl bg-white rounded-xl shadow-lg p-8 relative">
+    <div id="confetti" class="confetti-wrap hidden"></div>
+
+    <div class="text-center">
+      <h1 class="text-4xl font-extrabold">Game Over</h1>
+      <p class="mt-2 text-gray-600">Tuloksesi ja yhteenveto vastauksista.</p>
+    </div>
+
+    <div class="mt-8 text-center">
+      <p class="text-lg font-medium text-gray-500">Final Score</p>
+      <p id="final-score" class="mt-2 text-6xl font-bold text-[var(--primary-color)]">0</p>
+    </div>
+
+    <div id="players-board" class="mt-10">
+      <!-- Pelaajapisteet renderöidään tähän -->
+    </div>
+
+    <div class="mt-10 grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div>
+        <h2 class="text-xl font-bold mb-4">Oikein arvattu</h2>
+        <div id="correct-list" class="grid gap-3"></div>
+      </div>
+      <div>
+        <h2 class="text-xl font-bold mb-4">Väärin arvattu / ohitettu</h2>
+        <div id="wrong-list" class="grid gap-3"></div>
+      </div>
+    </div>
+
+    <div class="mt-10 flex justify-center">
+      <button id="restart-btn" class="h-12 px-6 rounded-md bg-[var(--primary-color)] text-white text-lg font-bold hover:bg-blue-600">
+        Play Again
+      </button>
+    </div>
+  </div>
+</div>
+
+<script src="script.js"></script>
+</body>
+</html>
